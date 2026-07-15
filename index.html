@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>DiffCheck — compare text</title>
+<style>
+:root{--bg:#0a0e14;--pnl:#111a24;--pnl2:#0d141c;--line:#1f2d3a;--fg:#e6f0f7;--dim:#8299ab;--neon:#39ff14;--cyan:#00e5ff;--red:#ff3b6b;--amber:#ffb020}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#12202c,var(--bg));color:var(--fg);font:15px/1.55 ui-sans-serif,system-ui,Segoe UI,Roboto,sans-serif;min-height:100vh}
+.wrap{max-width:1000px;margin:0 auto;padding:28px 18px 60px}
+header.top{display:flex;align-items:center;gap:12px}header.top h1{font:700 1.5rem/1 ui-monospace,Menlo,Consolas,monospace;margin:0}
+.tag{color:var(--dim);margin:4px 0 22px}
+.card{background:linear-gradient(180deg,var(--pnl),var(--pnl2));border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--cyan);margin:0 0 6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+textarea{width:100%;background:#070d13;border:1px solid var(--line);color:var(--fg);border-radius:10px;padding:11px 12px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;outline:none;resize:vertical;min-height:150px}
+.row{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:12px 0}
+.row label{margin:0;text-transform:none;letter-spacing:0;color:var(--dim);display:flex;gap:6px;align-items:center;cursor:pointer}
+.diff{font:13px/1.7 ui-monospace,Menlo,Consolas,monospace}
+.diff .line{padding:1px 8px;white-space:pre-wrap;word-break:break-word}
+.add{background:rgba(57,255,20,.13);border-left:3px solid var(--neon)}
+.del{background:rgba(255,59,107,.13);border-left:3px solid var(--red);text-decoration:none}
+.same{border-left:3px solid transparent;color:var(--dim)}
+.add ins{background:rgba(57,255,20,.32);text-decoration:none;border-radius:2px}
+.del del{background:rgba(255,59,107,.32);text-decoration:none;border-radius:2px}
+.stat{color:var(--dim);font-size:.85rem;margin-bottom:8px}
+.foot{color:var(--dim);font-size:.78rem;text-align:center;margin-top:30px}.foot a{color:var(--cyan)}
+::selection{background:var(--cyan);color:#04120b}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top"><span style="font-size:1.6rem">📝</span><h1>DiffCheck</h1></header>
+  <p class="tag">Compare two blocks of text with line & word-level highlighting. Private and offline.</p>
+  <div class="card">
+    <div class="two">
+      <div><label>Original</label><textarea id="a" oninput="run()">the quick brown fox
+jumps over the lazy dog
+line three stays
+remove me</textarea></div>
+      <div><label>Changed</label><textarea id="b" oninput="run()">the quick red fox
+jumps over the lazy dog
+line three stays
+a new final line</textarea></div>
+    </div>
+    <div class="row">
+      <label><input type="checkbox" id="ws" onchange="run()"> ignore leading/trailing whitespace</label>
+      <label><input type="checkbox" id="ci" onchange="run()"> ignore case</label>
+    </div>
+  </div>
+  <div class="card">
+    <label>Result</label>
+    <div class="stat" id="stat"></div>
+    <div class="diff" id="out"></div>
+  </div>
+  <p class="foot">LCS line diff · <a href="https://github.com/MrZXN777/diffcheck">source</a></p>
+</div>
+<script>
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function norm(s){if(document.getElementById('ws').checked)s=s.trim();if(document.getElementById('ci').checked)s=s.toLowerCase();return s;}
+function lcs(a,b){const m=a.length,n=b.length,dp=Array.from({length:m+1},()=>new Array(n+1).fill(0));
+  for(let i=m-1;i>=0;i--)for(let j=n-1;j>=0;j--)dp[i][j]=norm(a[i])===norm(b[j])?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  const res=[];let i=0,j=0;
+  while(i<m&&j<n){if(norm(a[i])===norm(b[j])){res.push(['same',a[i]]);i++;j++;}
+    else if(dp[i+1][j]>=dp[i][j+1]){res.push(['del',a[i]]);i++;}else{res.push(['add',b[j]]);j++;}}
+  while(i<m)res.push(['del',a[i++]]);while(j<n)res.push(['add',b[j++]]);
+  return res;
+}
+function wordDiff(o,n){ // highlight changed words on a replaced pair
+  const ow=o.split(/(\s+)/),nw=n.split(/(\s+)/);const set=new Set(ow.map(w=>w));
+  return {o:ow.map(w=>nw.includes(w)?esc(w):`<del>${esc(w)}</del>`).join(''),
+          n:nw.map(w=>set.has(w)?esc(w):`<ins>${esc(w)}</ins>`).join('')};
+}
+function run(){
+  const A=document.getElementById('a').value.split('\n'), B=document.getElementById('b').value.split('\n');
+  const d=lcs(A,B);let html='',add=0,del=0;
+  for(let i=0;i<d.length;i++){
+    const [t,line]=d[i];
+    if(t==='del'&&d[i+1]&&d[i+1][0]==='add'){const wd=wordDiff(line,d[i+1][1]);
+      html+=`<div class="line del">- ${wd.o}</div><div class="line add">+ ${wd.n}</div>`;del++;add++;i++;continue;}
+    if(t==='add'){html+=`<div class="line add">+ ${esc(line)}</div>`;add++;}
+    else if(t==='del'){html+=`<div class="line del">- ${esc(line)}</div>`;del++;}
+    else html+=`<div class="line same">  ${esc(line)}</div>`;
+  }
+  document.getElementById('out').innerHTML=html;
+  document.getElementById('stat').innerHTML=`<span style="color:var(--neon)">+${add} added</span> · <span style="color:var(--red)">-${del} removed</span>`;
+}
+run();
+</script>
+</body>
+</html>
